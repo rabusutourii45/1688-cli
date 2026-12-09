@@ -91,3 +91,13 @@ test('uncertain upload is not retried and existing draft is not overwritten', as
     await assert.rejects(execute({}, { image: file, message: 'caption', myLoginId: 'buyer', searchNames: ['seller'] }), /separate commands/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('missing upload control fails without selecting any file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'im-control-')); const file = join(dir, 'a.png'); await writeFile(file, png);
+  try {
+    for (const count of [0, 2]) {
+      const page = { frameLocator: () => ({ locator: () => ({ count: async () => count }) }) };
+      await assert.rejects(sendChatImage(page, file), /Expected one image upload control/);
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

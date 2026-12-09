@@ -8,14 +8,15 @@ validation; one upload attempt with outgoing-DOM evidence; LWP image parsing;
 conservative DOM enrichment; optional authenticated downloads; image-aware
 watch deduplication; deterministic Node tests and usage/contract documentation.
 
-Verification: nine focused tests, TypeScript typecheck, CLI help, generated
-context freshness, agent map and release metadata checks pass locally. Full
-default gate is pending:
-this host lacks pnpm/Vitest, and direct terminal GitHub/npm network is restricted.
-The GitHub-connected API can read/write repository code. Live seller send/receive
-acceptance is still pending; no real merchant message has been sent.
+Verification: ten focused Node tests pass locally, along with TypeScript
+checking, CLI help, generated-context, agent-map and release metadata checks.
+GitHub Actions run 48246342543 passed the complete pnpm agent-verify gate
+for the initial implementation. The final commit is checked by the same CI.
+Local dependency installation was restricted, so CI supplied the clean install
+and full Vitest gate. Live seller acceptance remains pending; no merchant
+message has been sent and the installed CLI has not been replaced.
 
-Next: run the CI default gate; then verify upload controls and actual LWP image
+Next: verify upload controls and actual LWP image
 payloads using an explicitly designated test conversation and image. If a send
 is uncertain, inspect its existing result before retrying. Do not claim live
 acceptance based on mocked locators or build success.

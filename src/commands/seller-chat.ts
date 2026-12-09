@@ -61,12 +61,12 @@ export async function execute(
     throw new CliError(
       2,
       'BAD_INPUT',
-      'myLoginId, searchNames, and message are required.',
+      'myLoginId, searchNames, and either message or image are required.',
     );
   }
   if (args.image && args.message) throw new CliError(2, 'BAD_INPUT', 'Send text and images as separate commands.');
   if (args.image) await loadImage(args.image);
-  if (args.message.length > 500) {
+  if ((args.message ?? '').length > 500) {
     throw new CliError(2, 'BAD_INPUT', 'Message too long (max 500 chars).');
   }
 
@@ -278,7 +278,7 @@ export async function run(opts: SellerChatOpts): Promise<void> {
 
   emit({
     human: () => {
-      process.stdout.write(`✓ Message sent to ${data.sentTo}\n`);
+      process.stdout.write(data.image ? `✓ Outgoing image observed for ${data.sentTo} (delivery not confirmed)\n` : `✓ Message sent to ${data.sentTo}\n`);
       process.stdout.write(`  at: ${data.sentAt}\n`);
       process.stdout.write(`  >> ${data.image?.path ?? data.message}\n`);
     },
