@@ -67,9 +67,10 @@
     "docs-check": "node scripts/generate_agent_context.mjs --check",
     "agent-map-check": "node scripts/check_agent_map.mjs",
     "release-check": "node scripts/check_release.mjs",
-    "agent-verify": "pnpm typecheck && pnpm test:unit && pnpm docs-check && pnpm agent-map-check && pnpm release-check",
+    "agent-verify": "pnpm typecheck && pnpm test:unit && pnpm docs-check && pnpm agent-map-check && pnpm release-check && pnpm test:images",
     "prepublishOnly": "pnpm release-check && pnpm build",
-    "postinstall": "node scripts/postinstall.mjs"
+    "postinstall": "node scripts/postinstall.mjs",
+    "test:images": "npm run build && node --test tests/images.check.mjs"
   },
   "dependencies": {
     "commander": "^12.1.0",

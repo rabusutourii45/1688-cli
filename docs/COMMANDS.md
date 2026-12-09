@@ -218,3 +218,7 @@ $added = 1688 cart add <offerId> --sku <skuId> --qty 1 --json | ConvertFrom-Json
 1688 cart remove $added.added.cartId
 1688 supplier research 键盘 --csv --output "$env:TEMP\suppliers.csv"
 ```
+
+## 图片收发 / Chat images
+
+支持 `seller send-image <target> <image> [--offer]`、`seller chat <target> --image <path>`，以及 `seller messages ... --download-images <directory>`（可配合 `--watch`）。说明、回执含义与实测边界见 [Seller IM](specs/seller-im.md)。

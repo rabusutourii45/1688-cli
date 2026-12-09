@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { parseImages, imageUrl, downloadImages, type ChatImage } from '../session/im-images.js';
 import { writeFileSync } from 'node:fs';
 import type { BrowserContext, Page } from 'playwright';
 import { dispatch } from '../session/dispatch.js';
@@ -20,6 +22,7 @@ export interface SellerMessagesOpts {
   limit?: string;
   since?: string;
   watch?: boolean;
+  downloadImages?: string;
   interval?: string;
   profile?: string;
   headed?: boolean;
@@ -32,6 +35,7 @@ export interface SellerMessagesArgs {
   offerId?: string;
   myLoginId: string;
   limit: number;
+  downloadImages?: string;
   headed?: boolean;
 }
 
@@ -52,6 +56,7 @@ export interface Message {
   read: boolean;
   /** Type of message — auto-detected from DOM. */
   kind: MessageKind;
+  images?: ChatImage[];
   /** Populated when kind === 'offerCard' or 'orderCard'. */
   card?: {
     title: string | null;
@@ -90,6 +95,8 @@ interface LwpUserMessageModel {
     cid?: string;
     content?: {
       contentType?: number;
+      image?: unknown;
+      photo?: unknown;
       text?: { content?: string };
       custom?: { summary?: string; title?: string; type?: number };
     };
@@ -112,7 +119,7 @@ function formatBeijingTime(ms: number): string {
   );
 }
 
-function parseOneWsMessage(
+export function parseOneWsMessage(
   m: LwpUserMessageModel,
   myLoginId: string,
 ): (Message & { _sortMs: number }) | null {
@@ -136,6 +143,7 @@ function parseOneWsMessage(
   let contentText = '';
   let card: Message['card'] | undefined;
 
+  const images = parseImages(content as Record<string, unknown>);
   const ct = content.contentType;
   if (ct === 1) {
     contentText = String(content.text?.content ?? '');
@@ -152,6 +160,10 @@ function parseOneWsMessage(
       kind = 'orderCard';
       card = { title: null, price: null, image: null, url: contentText };
     }
+  } else if (ct === 2 || images.length > 0) {
+    kind = 'image';
+    contentText = '[图片]';
+    if (images[0]) card = { title: null, price: null, image: images[0].url, url: null };
   } else if (ct === 101) {
     // Custom template — subtype determined by bizuniqueID prefix.
     contentText = String(content.custom?.summary ?? content.custom?.title ?? '');
@@ -173,6 +185,7 @@ function parseOneWsMessage(
     read,
     kind,
     ...(card ? { card } : {}),
+    ...(images.length ? { images } : {}),
     ...(messageId ? { messageId } : {}),
     _sortMs: createAt,
   };
@@ -277,6 +290,18 @@ export async function executeRaw(
   ctx: BrowserContext,
   args: SellerMessagesArgs,
 ): Promise<SellerMessagesResult> {
+  const finish = async (result: SellerMessagesResult): Promise<SellerMessagesResult> => {
+    for (const m of result.messages) {
+      if (m.kind !== 'image') continue;
+      if (m.images) m.images = m.images.flatMap(i => { const url = imageUrl(i.url); return url ? [{ ...i, url }] : []; });
+      if (!m.images?.length && m.card?.image) {
+        const url = imageUrl(m.card.image);
+        if (url) m.images = [{ url }];
+      }
+      if (args.downloadImages && m.images?.length) await downloadImages(ctx, m.images, args.downloadImages);
+    }
+    return result;
+  };
   const page = await ctx.newPage();
 
   // ALWAYS collect WebSocket frames (LWP protocol). Used as the primary data
@@ -425,6 +450,23 @@ export async function executeRaw(
       .frames()
       .find((f) => /def_cbu_web_im_core/.test(f.url()));
     if (wsMessages.length > 0) {
+      // Hydrate image URLs missing from structured payloads using an unambiguous
+      // direction + timestamp match. Never attach another message's image.
+      if (imFrameDoc && wsMessages.some(m => m.kind === 'image' && !m.images?.length)) {
+        const domImages = await imFrameDoc.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.message-item')).map(item => ({
+          time: item.querySelector('.time')?.textContent?.trim() ?? null,
+          isMine: item.classList.contains('self'),
+          urls: Array.from(item.querySelectorAll<HTMLImageElement>('.content img')).filter(img => !img.closest('.text-od-wrap, .od-wrap, .im-template-msg, .order-card-wrap') && !/emoji|emoticon|face/i.test(img.className + ' ' + img.src)).map(img => img.getAttribute('data-original') || img.src),
+        })));
+        for (const m of wsMessages) {
+          if (m.kind !== 'image' || m.images?.length || !m.time) continue;
+          const matches = domImages.filter(d => d.time === m.time && d.isMine === m.isMine && d.urls.length);
+          const sameTime = wsMessages.filter(d => d.kind === 'image' && d.time === m.time && d.isMine === m.isMine);
+          if (matches.length !== 1 || sameTime.length !== 1) continue;
+          m.images = matches[0]!.urls.map(imageUrl).filter((url): url is string => !!url).map(url => ({ url }));
+          if (m.images[0]) m.card = { title: null, price: null, image: m.images[0].url, url: null };
+        }
+      }
       // WS data is clean but lacks visual card metadata (title/price/image).
       // The IM client hydrates URL messages into cards in DOM — pull that
       // enrichment so the human view shows product names instead of just IDs.
@@ -487,11 +529,11 @@ export async function executeRaw(
           /* enrichment is best-effort */
         }
       }
-      return {
+      return await finish({
         conversation: matched ?? '?',
         total: wsMessages.length,
         messages: wsMessages.slice(-Math.max(1, args.limit)),
-      };
+      });
     }
 
     // Fallback: scrape from .message-item DOM nodes.
@@ -640,7 +682,7 @@ export async function executeRaw(
           // welcome reply, promotional banners, etc.).
           kind = 'other';
         } else {
-          const contentImg = item.querySelector('.content img');
+          const contentImg = Array.from(item.querySelectorAll<HTMLImageElement>('.content img')).find(img => !/emoji|emoticon|face/i.test(img.className + ' ' + img.src));
           if (contentImg && cleanContent.length < 20) {
             // Bare image in chat (no card wrapping, no card text).
             kind = 'image';
@@ -661,15 +703,16 @@ export async function executeRaw(
           read,
           kind,
           card,
+          ...(kind === 'image' ? { images: Array.from(item.querySelectorAll<HTMLImageElement>('.content img')).filter(img => !/emoji|emoticon|face/i.test(img.className + ' ' + img.src)).map(img => ({ url: img.getAttribute('data-original') || img.src })) } : {}),
         };
       });
     });
 
-    return {
+    return await finish({
       conversation: matched ?? '?',
       total: raw.length,
       messages: raw.slice(-Math.max(1, args.limit)),
-    };
+    });
   } finally {
     await page.close().catch(() => {});
   }
@@ -753,6 +796,8 @@ export async function run(opts: SellerMessagesOpts): Promise<void> {
       headed: opts.headed,
     };
   }
+
+  if (opts.downloadImages) args.downloadImages = resolve(opts.downloadImages);
 
   const fetchOnce = async (): Promise<SellerMessagesResult> => {
     const result = await dispatch<SellerMessagesArgs, SellerMessagesResult>(
@@ -861,7 +906,8 @@ function formatOneMessage(m: Message): string {
     return `${prefix} ${idTag}${extra}${tail}`;
   }
   if (m.kind === 'image' && m.card?.image) {
-    return `${prefix} [图片] ${m.card.image}${tail}`;
+    const saved = m.images?.map(i => i.localPath ?? i.downloadError).filter(Boolean).join(', ');
+    return `${prefix} [图片] ${m.card.image}${saved ? ` (${saved})` : ''}${tail}`;
   }
   if (
     m.kind === 'autoReply' ||
@@ -894,7 +940,7 @@ function printMessages(r: SellerMessagesResult): void {
 
 /** Stable dedup key for watch mode. Prefers messageId (WS path); falls back
  *  to a (time + sender + content-prefix) tuple for the rare DOM-fallback case. */
-function messageKey(m: Message): string {
+export function messageKey(m: Message): string {
   if (m.messageId) return m.messageId;
-  return `${m.time ?? '?'}|${m.sender}|${m.content.slice(0, 100)}`;
+  return `${m.time ?? '?'}|${m.sender}|${m.content.slice(0, 100)}|${m.images?.map(i => i.url).join(',') ?? m.card?.image ?? ''}`;
 }

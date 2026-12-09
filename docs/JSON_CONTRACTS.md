@@ -538,3 +538,15 @@ decide what follow-up is possible.
 
 Run `pnpm agent-context` to refresh `docs/generated/json-shapes.md`, which
 indexes exported TypeScript interfaces from command modules.
+
+## Chat image additions
+
+Image-only `seller-chat` results preserve existing fields (`message` is empty)
+and add `image: { path: string, verification: "outgoing-image-visible" }`.
+This is DOM evidence, not a seller read/delivery acknowledgement.
+
+Image messages can add `images: Array<{url: string, width?: number,
+height?: number, localPath?: string, downloadError?: string}>`.
+`card.image` remains available for compatibility. Unknown/unresolved media URLs
+are not fabricated. Watch events keep `{conversation, message}` line-delimited
+JSON. Download failures are per-image fields, not successful local paths.
