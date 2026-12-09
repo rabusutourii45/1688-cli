@@ -30,6 +30,22 @@ test('watch fallback distinguishes different images with identical timestamps', 
   assert.notEqual(messageKey({ ...m, images: [{ url }] }), messageKey({ ...m, images: [{ url: url + '2' }] }));
   assert.equal(messageKey({ ...m, messageId: 'server-id' }), 'server-id');
 });
+
+test('live custom type 7 images decode for both directions and only trust the IM bucket', () => {
+  const url = 'https://cbu-im.oss-accelerate.aliyuncs.com/webim/fixture.png';
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64');
+  const content = { contentType: 101, custom: { type: 7, data: encode({ contentType: 'IMAGE', url, width: 0, height: 0 }) } };
+  for (const sender of ['buyer', 'seller']) {
+    const result = parseOneWsMessage({ message: { content, extension: { sender_nick: `cnalichn${sender}` } } }, 'buyer');
+    assert.equal(result.kind, 'image'); assert.equal(result.isMine, sender === 'buyer');
+    assert.deepEqual(result.images, [{ url }]);
+  }
+  assert.equal(imageUrl('https://other.oss-accelerate.aliyuncs.com/a.png'), null);
+  assert.equal(imageUrl('https://cbu-im.oss-accelerate.aliyuncs.com.evil.test/a.png'), null);
+  assert.deepEqual(parseImages({ ...content, custom: { type: 7, data: 'broken' } }), []);
+  assert.deepEqual(parseImages({ ...content, custom: { type: 7, data: encode({ contentType: 'FILE', url }) } }), []);
+  assert.deepEqual(parseImages({ ...content, custom: { type: 8, data: content.custom.data } }), []);
+});
 test('local image validation rejects wrong bytes, folders and oversize', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'im-test-'));
   try {

@@ -3,9 +3,25 @@ import { CliError } from '../src/io/errors.js';
 import {
   classifyRecoveryFailure,
   recoveryDecisionFor,
+  withRecovery,
   type RecoveryFailureSignals,
 } from '../src/session/recovery.js';
+import type { BrowserContext } from 'playwright';
 import type { PageState } from '../src/session/page-state.js';
+
+it('preserves an IM artifact captured before the operation closes its page', async () => {
+  const ctx = { pages: () => [], on: () => {}, off: () => {} } as unknown as BrowserContext;
+  const error = new CliError(24, 'IMAGE_SEND_UNCONFIRMED', 'inspect before retry', {
+    artifactDir: '/existing/im-evidence', currentUrl: 'https://air.1688.com/chat',
+  });
+  let calls = 0;
+  await expect(withRecovery(ctx, { cmd: 'seller-chat', args: {} }, async () => {
+    calls++; throw error;
+  }, { maxRetries: 0 })).rejects.toMatchObject({
+    code: 'IMAGE_SEND_UNCONFIRMED', details: { artifactDir: '/existing/im-evidence' },
+  });
+  expect(calls).toBe(1);
+});
 
 function trace(overrides: Partial<RecoveryFailureSignals['trace']> = {}): RecoveryFailureSignals['trace'] {
   return {

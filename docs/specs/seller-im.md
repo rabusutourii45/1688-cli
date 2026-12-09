@@ -66,12 +66,22 @@ messages; repeated URLs reuse files with identical bytes. DOM dedup uses image
 URLs as well as time/sender/text; identical images without server IDs can still
 be indistinguishable when sent in the same second.
 
+Current web IM uploads also use custom type 7 messages with base64 JSON
+(`contentType: "IMAGE"`). These are parsed directly, including the exact
+`cbu-im.oss-accelerate.aliyuncs.com` upload bucket; arbitrary OSS buckets are
+not accepted. Sidebar targets use exact visible conversation names and wait
+up to 10 seconds for asynchronous loading; ambiguous names fail before upload.
+
 ### Validation and current limits
 
 `npm run test:images` builds the CLI and runs deterministic Node tests. They
 cover parsing, validation, download failures, watch keys, auto-send/staged-send
-behavior and uncertain-submission handling. Browser controls and LWP variants
-still require acceptance against the current live 1688 UI. No real seller
-message was sent during implementation. Use `BB1688_NO_DAEMON=1` when testing a
+behavior and uncertain-submission handling. On 2026-12-09, one explicitly
+authorized PNG was sent through the live web UI, read back in a new session,
+and downloaded with an identical SHA-256 hash. The send itself still reports
+only outgoing DOM evidence. The two checked histories contained no incoming
+seller image, so new incoming-image and watch delivery remain pending live
+acceptance; both directions of custom type 7 parsing have deterministic tests.
+Use `BB1688_NO_DAEMON=1` when testing a
 source checkout alongside an installed version; reload the selected daemon
 after installing this fork so reads use the new parser.

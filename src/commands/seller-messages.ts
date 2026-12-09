@@ -98,7 +98,7 @@ interface LwpUserMessageModel {
       image?: unknown;
       photo?: unknown;
       text?: { content?: string };
-      custom?: { summary?: string; title?: string; type?: number };
+      custom?: { summary?: string; title?: string; type?: number; data?: string };
     };
     extension?: {
       sender_nick?: string;

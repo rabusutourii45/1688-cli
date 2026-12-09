@@ -12,11 +12,26 @@ Verification: ten focused Node tests pass locally, along with TypeScript
 checking, CLI help, generated-context, agent-map and release metadata checks.
 GitHub Actions run 48246342543 passed the complete pnpm agent-verify gate
 for the initial implementation. The final commit is checked by the same CI.
-Local dependency installation was restricted, so CI supplied the clean install
-and full Vitest gate. Live seller acceptance remains pending; no merchant
-message has been sent and the installed CLI has not been replaced.
+Local dependency installation was restricted during the initial implementation,
+so CI supplied the clean install and full Vitest gate.
 
-Next: verify upload controls and actual LWP image
-payloads using an explicitly designated test conversation and image. If a send
-is uncertain, inspect its existing result before retrying. Do not claim live
-acceptance based on mocked locators or build success.
+2026-12-09 follow-up: saved diagnostics confirmed the target sidebar entry and
+upload input. Exact visible sidebar selection now waits for asynchronous loading
+and rejects ambiguity. Seller send errors capture the live page before closure,
+and recovery preserves that artifact. Fixed the activation timeout argument.
+One authorized PNG send succeeded; a separate read returned its server message
+ID, and downloading the custom type 7 image produced the original SHA-256.
+Real custom payloads use base64 JSON and the specific Alibaba IM OSS bucket.
+No second send was performed. Raw seller/account evidence remains local only.
+
+Local verification: TypeScript, 190 Vitest tests across 30 suites, 11 image
+checks, generated docs, map and release checks pass. Full agent-verify is blocked
+on Windows by the existing fix-bin-mode suite (CRLF shebang import syntax);
+the Linux CI gate is required before integration. Lockfile mirror tarball URLs
+were changed to their npm registry metadata URLs, preserving versions/integrity,
+so the local supply-chain verification now passes without disabling policies.
+
+Remaining acceptance: a fresh seller-originated image and continuous watch
+receipt need a natural incoming sample (the checked histories had none). Both
+directions are covered by deterministic custom payload tests. The global
+installed CLI remains unchanged; this fork is available from its source build.

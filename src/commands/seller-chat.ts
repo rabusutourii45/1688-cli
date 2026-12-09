@@ -14,6 +14,7 @@ import {
 } from '../session/im-locators.js';
 import { executeRaw as orderGetExecute } from './order-get.js';
 import { readState } from '../session/state.js';
+import { enrichErrorWithArtifact } from '../session/artifacts.js';
 
 export interface SellerChatOpts {
   target?: string;
@@ -174,6 +175,9 @@ export async function executeRaw(
       message: args.message,
       sentAt,
     };
+  } catch (error) {
+    // Capture the actual IM page before closing it; recovery would see a blank tab.
+    throw await enrichErrorWithArtifact(ctx, { cmd: 'seller-chat', args }, error);
   } finally {
     await page.close().catch(() => {});
   }

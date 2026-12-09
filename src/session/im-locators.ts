@@ -31,29 +31,39 @@ export async function clickConversationByName(
   names: string[],
 ): Promise<string | null> {
   const frame = imFrame(page);
-  for (const name of names) {
-    if (!name) continue;
-    const item = frame.locator(`text=${name}`).first();
-    const visible = await item.isVisible({ timeout: 2000 }).catch(() => false);
-    if (!visible) continue;
-    try {
-      await item.click({ force: true, timeout: 5000 });
-      return name;
-    } catch (e) {
-      throw new CliError(
-        14,
-        'STABLE_LOCATOR_BLOCKED',
-        `Located 旺旺 conversation "${name}", but it was not clickable: ${(e as Error).message}`,
-        {
-          category: 'locator',
-          locatorDescription: 'wangwang sidebar conversation',
-          locatorStrategies: names.map((n) => `iframe text=${n}`),
-          currentUrl: page.url(),
-          retryable: true,
-        },
-      );
+  const deadline = Date.now() + 10000;
+  do {
+    for (const name of names) {
+      if (!name) continue;
+      const matches = frame.locator('.conversation .name').filter({ hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) });
+      const visibleItems: Locator[] = [];
+      for (let i = 0; i < await matches.count(); i++) {
+        const candidate = matches.nth(i);
+        if (await candidate.isVisible()) visibleItems.push(candidate);
+      }
+      if (visibleItems.length > 1) throw new CliError(29, 'SELLER_AMBIGUOUS', `Multiple visible conversations match "${name}"; use an order or offer target.`);
+      const item = visibleItems[0];
+      if (!item) continue;
+      try {
+        await item.click({ timeout: 5000 });
+        return name;
+      } catch (e) {
+        throw new CliError(
+          14,
+          'STABLE_LOCATOR_BLOCKED',
+          `Located 旺旺 conversation "${name}", but it was not clickable: ${(e as Error).message}`,
+          {
+            category: 'locator',
+            locatorDescription: 'wangwang sidebar conversation',
+            locatorStrategies: names.map((n) => `iframe .conversation .name exact=${n}`),
+            currentUrl: page.url(),
+            retryable: true,
+          },
+        );
+      }
     }
-  }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  } while (Date.now() < deadline);
   return null;
 }
 
@@ -71,6 +81,7 @@ export async function waitForConversationActivated(
         const body = iframe?.contentDocument?.body?.innerText ?? '';
         return !/您尚未选择联系人/.test(body) && body.length > 50;
       },
+      undefined,
       { timeout: 25000 },
     )
     .then(() => true)

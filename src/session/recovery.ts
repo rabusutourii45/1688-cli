@@ -493,7 +493,9 @@ export async function withRecovery<T>(
       const decision = recoveryDecisionFor(failureKind, options.headed === true);
       const allowedRetries = Math.min(configuredRetries, decision.maxRetries);
       const willRetry = decision.retryable && attempt < allowedRetries;
-      const artifactDetails = await captureFailureArtifact(ctx, meta, error, {
+      const artifactDetails = error instanceof CliError && error.details.artifactDir
+        ? error.details
+        : await captureFailureArtifact(ctx, meta, error, {
         pageState,
         trace: signals.trace,
         recovery: {

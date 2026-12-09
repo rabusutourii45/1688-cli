@@ -28,7 +28,8 @@ export function imageUrl(value: unknown): string | null {
   try {
     const u = new URL(value.startsWith('//') ? `https:${value}` : value);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
-    if (!['alicdn.com', '1688.com', 'taobaocdn.com'].some(d => u.hostname === d || u.hostname.endsWith(`.${d}`))) return null;
+    const imUploadHost = u.hostname === 'cbu-im.oss-accelerate.aliyuncs.com';
+    if (!imUploadHost && !['alicdn.com', '1688.com', 'taobaocdn.com'].some(d => u.hostname === d || u.hostname.endsWith(`.${d}`))) return null;
     return u.href;
   } catch { return null; }
 }
@@ -36,6 +37,14 @@ export function imageUrl(value: unknown): string | null {
 /** LWP image payloads use an image/photo object. Never treat text URLs as images. */
 export function parseImages(content: Record<string, unknown>): ChatImage[] {
   const candidates = [content.image, content.photo];
+  // Current web IM uploads arrive as custom type 7 with base64-encoded JSON.
+  const custom = content.custom as Record<string, unknown> | undefined;
+  if (content.contentType === 101 && custom?.type === 7 && typeof custom.data === 'string' && custom.data.length < 65536) {
+    try {
+      const payload = JSON.parse(Buffer.from(custom.data, 'base64').toString('utf8'));
+      if (payload?.contentType === 'IMAGE') candidates.push(payload);
+    } catch { /* Unknown custom payloads remain unparsed. */ }
+  }
   const out: ChatImage[] = [];
   for (const value of candidates) {
     const entries = Array.isArray(value) ? value : [value];

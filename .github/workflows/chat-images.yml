@@ -1,7 +1,7 @@
 name: Chat image verification
 on:
   push:
-    branches: [codex/image-messaging]
+    branches: [main, 'codex/image-*']
   workflow_dispatch:
 permissions:
   contents: read
