@@ -239,6 +239,7 @@ seller
     '--since <iso>',
     'Only show messages after this ISO timestamp (e.g. 2026-05-12T16:44:00+08:00)',
   )
+  .option('--download-images <directory>', 'Save received chat images in this directory')
   .option('--watch', 'Poll continuously and print new messages as they arrive')
   .option(
     '--interval <seconds>',
@@ -258,7 +259,8 @@ seller
     'Send to seller. With orderId: sends order card link + message (use --no-card for follow-ups).',
   )
   .argument('<target>', 'orderId (digits) OR seller loginId/name')
-  .argument('<message>', 'Message to send (≤ 500 chars)')
+  .argument('[message]', 'Message to send (≤ 500 chars), or use --image')
+  .option('--image <path>', 'Send one local image instead of text')
   .option(
     '--no-card',
     'Skip the order detail link card (for follow-up replies)',
@@ -272,6 +274,19 @@ seller
   .action(async (target, message, opts) => {
     const { run } = await import('./commands/seller-chat.js');
     await run({ ...opts, target, message });
+  });
+
+seller
+  .command('send-image')
+  .description('Send one local image to an existing seller, order, or offer conversation')
+  .argument('<target>', 'Order ID or seller loginId/name; with --offer, an offer ID')
+  .argument('<image>', 'Local PNG, JPEG, GIF or WebP file (up to 10 MiB)')
+  .option('--offer', 'Interpret target as an offer ID')
+  .option('--profile <name>', 'Profile name (default: default)')
+  .option('--headed', 'Open a window (debug visibility)')
+  .action(async (target, image, opts) => {
+    const { run } = await import('./commands/seller-chat.js');
+    await run({ ...opts, target, image, noCard: true });
   });
 
 const checkout = program

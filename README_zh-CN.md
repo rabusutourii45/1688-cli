@@ -648,3 +648,7 @@ Pre-1.0 — 功能面已成型，但在 1.0 之前小版本之间可能存在不
 ## License
 
 [MIT](./LICENSE)
+
+## 图片收发 / Chat images
+
+支持 `seller send-image <target> <image> [--offer]`、`seller chat <target> --image <path>`，以及 `seller messages ... --download-images <directory>`（可配合 `--watch`）。说明、回执含义与实测边界见 [Seller IM](docs/specs/seller-im.md)。

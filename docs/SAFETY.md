@@ -97,3 +97,10 @@ Rules:
   command.
 - In non-interactive loops, do not upgrade automatically.
 - After an approved package update, run `1688 daemon reload`.
+
+## Image messages
+
+`seller send-image` and `seller chat --image` contact real sellers and follow
+the same explicit-send authorization as text. Verify target and local image.
+An uncertain upload is not retried automatically; inspect the conversation
+before resubmitting. Image receipts report DOM observation, not delivery/read.

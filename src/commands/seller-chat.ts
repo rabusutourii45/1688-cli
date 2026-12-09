@@ -1,3 +1,4 @@
+import { loadImage, sendChatImage } from '../session/im-images.js';
 import type { BrowserContext } from 'playwright';
 import { dispatch } from '../session/dispatch.js';
 import { emit, info } from '../io/output.js';
@@ -16,7 +17,9 @@ import { readState } from '../session/state.js';
 
 export interface SellerChatOpts {
   target?: string;
-  message: string;
+  message?: string;
+  image?: string;
+  offer?: boolean;
   prefix?: boolean;
   /** Skip sending order card link before message (use for follow-up replies) */
   noCard?: boolean;
@@ -35,6 +38,7 @@ export interface SellerChatArgs {
   offerId?: string;
   myLoginId: string;
   message: string;
+  image?: string;
   headed?: boolean;
 }
 
@@ -43,6 +47,7 @@ export interface SellerChatResult {
   sentTo: string;
   message: string;
   sentAt: string;
+  image?: { path: string; verification: 'outgoing-image-visible' };
 }
 
 const IM_BASE =
@@ -52,14 +57,16 @@ export async function execute(
   ctx: BrowserContext,
   args: SellerChatArgs,
 ): Promise<SellerChatResult> {
-  if (!args.message || !args.myLoginId || !args.searchNames?.length) {
+  if ((!args.message && !args.image) || !args.myLoginId || !args.searchNames?.length) {
     throw new CliError(
       2,
       'BAD_INPUT',
-      'myLoginId, searchNames, and message are required.',
+      'myLoginId, searchNames, and either message or image are required.',
     );
   }
-  if (args.message.length > 500) {
+  if (args.image && args.message) throw new CliError(2, 'BAD_INPUT', 'Send text and images as separate commands.');
+  if (args.image) await loadImage(args.image);
+  if ((args.message ?? '').length > 500) {
     throw new CliError(2, 'BAD_INPUT', 'Message too long (max 500 chars).');
   }
 
@@ -143,6 +150,11 @@ export async function executeRaw(
     await waitForConversationActivated(page, matchedName, args);
     await sleep(1500);
 
+    if (args.image) {
+      const image = await sendChatImage(page, args.image);
+      return { ok: true, sentTo: matchedName, message: '', sentAt: new Date().toISOString(), image };
+    }
+
     // 4. Type the message and send.
     info(`Typing message (${args.message.length} chars)...`);
     await input.click({ force: true });
@@ -168,10 +180,10 @@ export async function executeRaw(
 }
 
 export async function run(opts: SellerChatOpts): Promise<void> {
-  if (!opts.message) {
+  if (!opts.message && !opts.image) {
     throw new CliError(2, 'BAD_INPUT', 'Message is required.');
   }
-  if (!opts.message.trim()) {
+  if (opts.message !== undefined && !opts.message.trim()) {
     throw new CliError(2, 'BAD_INPUT', 'Message cannot be empty.');
   }
   if (!opts.target) {
@@ -182,6 +194,8 @@ export async function run(opts: SellerChatOpts): Promise<void> {
     );
   }
 
+  if (opts.image && opts.message) throw new CliError(2, 'BAD_INPUT', 'Send text and images as separate commands.');
+  const image = opts.image ? (await loadImage(opts.image)).path : undefined;
   const state = await readState(opts.profile);
   if (!state.nick) {
     throw new CliError(
@@ -198,8 +212,13 @@ export async function run(opts: SellerChatOpts): Promise<void> {
   // For loginId target: just send the text (sidebar mode).
   let baseArgs: Omit<SellerChatArgs, 'message'>;
   let sendCard = false;
-  let finalMessage = opts.message;
-  if (/^\d+$/.test(opts.target)) {
+  let finalMessage = opts.message ?? "";
+  if (opts.offer) {
+    if (!/^\d+$/.test(opts.target)) throw new CliError(2, 'BAD_INPUT', 'Offer ID must be digits.');
+    const seller = await dispatch<{ offerId: string }, { offerLoginId: string | null }>('detail-feglobals', { offerId: opts.target }, { headed: opts.headed, profile: opts.profile });
+    if (!seller.offerLoginId) throw new CliError(30, 'SELLER_UNKNOWN', 'Cannot resolve seller for offer.');
+    baseArgs = { searchNames: [seller.offerLoginId], sellerLoginId: seller.offerLoginId, offerId: opts.target, myLoginId };
+  } else if (/^\d+$/.test(opts.target)) {
     info(`Looking up seller for order ${opts.target}...`);
     const order = await dispatch<
       { orderId: string; maxScanPages: number; headed?: boolean },
@@ -224,9 +243,9 @@ export async function run(opts: SellerChatOpts): Promise<void> {
       orderId: opts.target,
       myLoginId,
     };
-    sendCard = !opts.noCard;
+    sendCard = !opts.noCard && !image;
     // Optional: --prefix adds 【订单 XXX】 in text (redundant if card sent)
-    if (opts.prefix && !finalMessage.includes(opts.target)) {
+    if (opts.prefix && !image && !finalMessage.includes(opts.target)) {
       finalMessage = `【订单 ${opts.target}】${finalMessage}`;
     }
     info(`Will message: ${order.seller.name ?? order.seller.loginId}`);
@@ -253,15 +272,15 @@ export async function run(opts: SellerChatOpts): Promise<void> {
 
   const data = await dispatch<SellerChatArgs, SellerChatResult>(
     'seller-chat',
-    { ...baseArgs, message: finalMessage, headed: opts.headed },
-    { headed: opts.headed, profile: opts.profile },
+    { ...baseArgs, message: finalMessage, image, headed: opts.headed },
+    { headed: opts.headed, profile: opts.profile, noDaemon: !!image },
   );
 
   emit({
     human: () => {
-      process.stdout.write(`✓ Message sent to ${data.sentTo}\n`);
+      process.stdout.write(data.image ? `✓ Outgoing image observed for ${data.sentTo} (delivery not confirmed)\n` : `✓ Message sent to ${data.sentTo}\n`);
       process.stdout.write(`  at: ${data.sentAt}\n`);
-      process.stdout.write(`  >> ${data.message}\n`);
+      process.stdout.write(`  >> ${data.image?.path ?? data.message}\n`);
     },
     data,
   });
