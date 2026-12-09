@@ -27,7 +27,9 @@ No second send was performed. Raw seller/account evidence remains local only.
 Local verification: TypeScript, 190 Vitest tests across 30 suites, 11 image
 checks, generated docs, map and release checks pass. Full agent-verify is blocked
 on Windows by the existing fix-bin-mode suite (CRLF shebang import syntax);
-the Linux CI gate is required before integration. Lockfile mirror tarball URLs
+Linux CI run [48250769354](https://github.com/rabusutourii45/1688-cli/actions/runs/48250769354)
+passed the complete agent-verify gate (193 Vitest tests and 11 image checks)
+for implementation commit 1e2381d. Lockfile mirror tarball URLs
 were changed to their npm registry metadata URLs, preserving versions/integrity,
 so the local supply-chain verification now passes without disabling policies.
 
